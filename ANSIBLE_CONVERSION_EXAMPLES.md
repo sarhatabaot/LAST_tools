@@ -449,6 +449,68 @@ class LookupModule(LookupBase):
     ip_address: "{{ lookup('macmap', interface_mac.stdout, 'ip') }}"
 ```
 
+## Example 13: Configuration File Management (Fully Portable)
+
+### Current Bash - Multiple Config File Patterns
+
+```bash
+# From sections/apt.sh - Static file copy
+delivered_config="$(module_locate files/root/etc/apt/apt.conf.d/20auto-upgrades)"
+config="/etc/apt/apt.conf.d/20auto-upgrades"
+if ! diff "${delivered_config}" "${config}" >& /dev/null; then
+    cp "${delivered_config}" "${config}"
+fi
+
+# From sections/matlab.sh - Generated config
+cat > ${config_file} << EOF
+ProjectName: LAST
+Name: Neot Smadar
+Mounts: 12
+Id: 1
+EOF
+
+# From sections/user.sh - Line-based config
+echo "load-module module-loopback latency_msec=1" > "${config_file}"
+```
+
+### Ansible Equivalent - All Patterns
+
+```yaml
+# roles/apt/tasks/main.yml - Static file
+- name: Deploy apt auto-upgrades configuration
+  copy:
+    src: files/root/etc/apt/apt.conf.d/20auto-upgrades
+    dest: /etc/apt/apt.conf.d/20auto-upgrades
+    mode: '0644'
+
+# roles/matlab/tasks/main.yml - Templated config
+- name: Deploy MATLAB node configuration
+  template:
+    src: templates/obs.api.Node.yml.j2
+    dest: "{{ user_home }}/matlab/LAST/LAST_config/config/obs.api.Node.yml"
+    owner: "{{ user_name }}"
+    group: "{{ user_group }}"
+    mode: '0644'
+
+# Template: roles/matlab/templates/obs.api.Node.yml.j2
+ProjectName: {{ last_project_name | default('LAST') }}
+Name: {{ last_observatory_name | default('Neot Smadar') }}
+Mounts: {{ last_mounts | default(12) }}
+Id: {{ last_node_id | default(1) }}
+
+# roles/user/tasks/main.yml - Line-based config
+- name: Configure pulseaudio loopback module
+  lineinfile:
+    path: "{{ user_home }}/.config/pulse/default.pa"
+    line: "load-module module-loopback latency_msec=1"
+    create: yes
+    owner: "{{ user_name }}"
+    group: "{{ user_group }}"
+    mode: '0644'
+```
+
+**See `ANSIBLE_CONFIG_FILE_MANAGEMENT.md` for comprehensive config file management guide.**
+
 ## Migration Checklist
 
 - [ ] Create Ansible project structure
@@ -464,6 +526,7 @@ class LookupModule(LookupBase):
 - [ ] Convert `network.sh` → `roles/network` (hybrid)
 - [ ] Convert `matlab.sh` → `roles/matlab` (hybrid)
 - [ ] Convert `postgres.sh` → `roles/postgres`
+- [ ] **Identify and convert all configuration files** (see config management guide)
 - [ ] Create custom lookup plugin for MAC mapping
 - [ ] Create inventory file with host groups
 - [ ] Create group_vars and host_vars
